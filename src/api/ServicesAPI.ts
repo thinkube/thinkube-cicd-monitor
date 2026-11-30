@@ -53,13 +53,53 @@ export interface ForgeRun {
     waiting: string | null;
     tags: Record<string, string>;
     task: { mill_run?: string } | null;
+    /** The run whose training loss this one's is compared with, step by step */
+    reference_run_id?: string | null;
     progress: {
         state?: string;
         step?: number;
         total_steps?: number;
         loss?: number;
         eta_seconds?: number;
+        updated?: string;
+        /** A choice run's milestone answering its rows: the right answers so far by group */
+        milestone_running?: {
+            step: number;
+            answered: number;
+            rows: number;
+            started_at: string;
+            groups?: Record<string, { right: number; of: number }>;
+        } | null;
+        /** The milestones made: a choice run's scores are the right answers by group */
+        milestones?: {
+            step: number;
+            planned_steps: number;
+            seconds: number;
+            rows?: number;
+            scores?: Record<string, Record<string, number>>;
+        }[] | null;
+        next_milestone?: number | null;
     } | null;
+}
+
+/** One step both runs evaluated: this run's value, the reference's, and this run's less the reference's */
+export interface EvalPair {
+    step: number;
+    value: number;
+    reference_value: number;
+    difference: number;
+}
+
+/** A run's training loss beside its reference run's, by window (Forge's forge_compare_with_reference) */
+export interface ForgeReference {
+    reference: { id: string; name: string; status: string };
+    window: number;
+    common_steps: number;
+    mean_difference: number | null;
+    lower_share: number | null;
+    higher_share: number | null;
+    windows: { from: number; to: number; steps: number; mean: number; reference_mean: number; difference: number }[];
+    evaluation?: { differences: string[]; loss: EvalPair[]; groups: Record<string, EvalPair[]> };
 }
 
 export interface MetricPoint {
@@ -146,6 +186,11 @@ export class ServicesAPI {
 
     async forgeRun(runId: string): Promise<ForgeRun> {
         return this.get<ForgeRun>('forge', `/runs/${encodeURIComponent(runId)}`);
+    }
+
+    /** The run's training loss beside its reference run's, by windows of `window` steps. */
+    async forgeReference(runId: string, window: number): Promise<ForgeReference> {
+        return this.get<ForgeReference>('forge', `/runs/${encodeURIComponent(runId)}/reference`, { window });
     }
 
     /** The run's metric histories from MLflow; null while its training has not begun. */
